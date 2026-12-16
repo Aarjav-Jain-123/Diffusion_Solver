@@ -1,0 +1,106 @@
+## Physical Description
+
+Steady-State 1D Heat conduction solver with uniform volumetric heat generation
+
+## Governing Equation
+
+ d/dx(k dT/dx) + q = 0
+
+## Domain
+ 
+ Constant-area rod/plate, 0 ≤ x ≤ L
+
+## Assumptions
+
+1. Steady-State
+2. No convection or radiation inside the domain
+3. Constant Thermal conductivity -> k
+4. Uniform grid, with equal cell sizes
+5. Constant cross-sectional area
+
+## Boundary Conditions
+
+1. T(0) = temp_A
+2. T(L) = temp_B
+3. The boundary is half a cell (dx/2) from the first and last node. The wall conductance is therefore k/(dx/2) = 2k/dx. Adding the neighbour conductance k/dx gives the diagonal coefficient 3k/dx, and the wall adds (2k/dx)*T_boundary to the right-hand side. After dividing through by k/dx (as in the code) these become the "3" and "2*T_boundary" terms.
+
+## Numerical Method
+
+1. Cell-centered finite volume method
+2. Node positions x_i = (i + 0.5)*dx, with dx = length/n
+  where:
+   i is the node number (0-based: first node i=0, last node i=n-1)
+   dx is the cell size
+3. System is solved through in-built python numpy library -> np.linalg.solve
+4. Discretized equations (A cancels, so they are per unit area):
+Interior (i = 1 ... n-2): (2k/dx)·T_i − (k/dx)·T_{i−1} − (k/dx)·T_{i+1} = q_i·dx
+First node: (3k/dx)·T_0 − (k/dx)·T_1 = q_0·dx + (2k/dx)·temp_A
+Last node: (3k/dx)·T_{n−1} − (k/dx)·T_{n−2} = q_{n−1}·dx + (2k/dx)·temp_B
+
+   The code divides each equation by k/dx, so it solves:
+Interior: 2T_i − T_{i−1} − T_{i+1} = q_i·dx²/k
+First node: 3T_0 − T_1 = q_0·dx²/k + 2·temp_A
+Last node: 3T_{n−1} − T_{n−2} = q_{n−1}·dx²/k + 2·temp_B
+
+
+## Parameters
+
+1. temp_A -> Temperature at the boundary start (K)
+2. temp_B -> Temperature at the boundary end (K)
+3. n -> number of nodes (= number of cells)
+4. length -> Length of the rod, unit in meter
+5. k -> Thermal Conductivity (assumed constant), unit is Watt/(meter*Kelvin)
+6. s -> Uniform heat generation per unit volume, unit is Watt/meter^3
+7. dx -> Length of each cell (= length/n)
+8. x -> Position of each cell center (cell centers are uniformly distributed along the length)
+9. q -> Array of heat generation at each cell, unit is Watt/meter^3. Here q = s*ones(n); it can be replaced by q = f(x) for non-uniform generation
+10. real_temp -> Temp at each node calculated using the analytical solution
+
+
+## Example
+
+The solver is validated against the following example.
+
+A large plate of thickness L = 2 cm with constant thermal 
+conductivity k = 0.5 W/m.K and uniform heat generation q = 1000 kW/m^3 (= 1e6 W/m^3 = s). The faces A and B 
+are at temperatures of 100 C (373 K) and 200 C (473 K) respectively.
+
+Assuming that the dimensions in the y and z directions are so large that temperature 
+gradients are significant in the x-direction only, calculate the steady-state temperature 
+distribution. Compare the numerical result with the analytical solution.
+
+The analytical solution to this problem may be obtained by integrating the governing equation 
+twice with respect to x and by subsequent application of the boundary conditions. This 
+gives:
+
+                 T = [(T_B − T_A)/L + (q/2k) * (L − x)] * x + T_A
+
+* The example is taken from Book 
+Title: An Introduction to Computational Fluid Dynamics
+Edition: Second Edition
+Authors: H. K. Versteeg and W. Malalasekera
+Chapter 4: Finite Volume Method for Diffusion Problems
+Example: 4.2
+
+The data used for initialising the variables :
+temp_A = 373       # K, left boundary
+temp_B = 473       # K, right boundary
+length = 0.02      # m
+n = 5              # number of nodes
+k = 0.5            # W/m.K
+s = 1e6            # W/m^3, heat generation
+
+* Output: 
+The outputs are calculated at steady state condition, ordered from left to right.
+A plot of the numerical vs analytical temperature is also produced.
+
+Numerical : [423. 491. 527. 531. 503.]
+Analytical: [419. 487. 523. 527. 499.]
+Percentage Numerical Error :  [2.74 1.87 1.6  1.57 1.77]
+    It is calculated as: 100 * (T_num − T_exact) / T_exact, with both temperatures
+    converted to °C (T − 273), as in the book. A positive value means the numerical
+    result is higher than the analytical one.
+
+Note: the absolute error is a constant 4 K at every node. It equals q·dx²/(8k)
+= 1e6 × 0.004² / (8 × 0.5) = 4 K and comes from the boundary-node equations, so it reduces
+by a factor of 4 when n is doubled.
